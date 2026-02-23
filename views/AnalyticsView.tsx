@@ -4,6 +4,7 @@ import type { ReportData, AnalyticsData, AnalyticsItem, WholesalePricesData, Add
 import { processReportForAnalytics, findPriceForDate, normalizeSize } from '../services/reportProcessorService';
 import { AnalyticsIcon, LoaderIcon, DownloadIcon, AlertIcon, ChartIcon, TableIcon, FilterIcon, SortIcon, BellIcon } from '../components/Icons';
 import { AnalyticsDashboard } from '../components/AnalyticsDashboard';
+import { ProductAnalyticsDashboard } from '../components/ProductAnalyticsDashboard';
 import { MissingPricesModal } from '../components/MissingPricesModal';
 
 interface AnalyticsViewProps {
@@ -176,7 +177,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     onUpdateAdditionalExpense
 }) => {
     const [isProcessing, setIsProcessing] = useState(false);
-    const [viewMode, setViewMode] = useState<'table' | 'dashboard'>('dashboard');
+    const [viewMode, setViewMode] = useState<'table' | 'dashboard' | 'products'>('dashboard');
     const [displayCount, setDisplayCount] = useState(ITEMS_PER_LOAD);
     const [isMissingPricesModalOpen, setIsMissingPricesModalOpen] = useState(false);
     
@@ -379,6 +380,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                             >
                                 <TableIcon /> Детализация
                             </button>
+                            <button 
+                                onClick={() => setViewMode('products')}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'products' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                            >
+                                <ChartIcon /> По товарам
+                            </button>
                         </div>
                      )}
                      
@@ -414,6 +421,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                             items={items} 
                             additionalExpenses={additionalExpenses}
                             onUpdateAdditionalExpense={onUpdateAdditionalExpense}
+                            wholesalePrices={wholesalePrices}
+                        />
+                    ) : viewMode === 'products' ? (
+                        <ProductAnalyticsDashboard 
+                            items={processedItems}
                             wholesalePrices={wholesalePrices}
                         />
                     ) : (

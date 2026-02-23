@@ -6,10 +6,12 @@ export const Tabs: React.FC = () => {
   const location = useLocation();
   const currentPath = location.pathname;
 
+  // ДОБАВИЛИ 4-Ю ВКЛАДКУ СЮДА:
   const tabs = [
     { id: 'products', name: 'Товары', path: '/products', icon: <ProductIcon /> },
     { id: 'report', name: 'Детализация', path: '/report', icon: <ReportIcon /> },
     { id: 'analytics', name: 'Аналитика', path: '/analytics', icon: <AnalyticsIcon /> },
+    { id: 'product-analytics', name: 'Товарная аналитика', path: '/product-analytics', icon: <AnalyticsIcon /> },
   ];
   
   const isActive = (path: string) => {

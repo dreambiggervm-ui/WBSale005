@@ -3,11 +3,9 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
 import type { FetchedData, WholesalePricesData, WholesalePricePeriod, ReportData, AnalyticsData, AdditionalExpensesData, WbCabinet } from './types';
 
-
 import { fetchAllCards } from './services/wildberriesService';
 import { fetchFullReport } from './services/statisticsService';
 import * as db from './services/databaseService';
-
 
 import { Tabs } from './components/Tabs';
 import { ApiModal } from './components/ApiModal';
@@ -17,17 +15,15 @@ import { CabinetSettings } from './components/Settings/CabinetSettings';
 
 const ProductsView = lazy(() => import('./views/ProductsView').then(m => ({ default: m.ProductsView })));
 const ReportDetailsView = lazy(() => import('./views/ReportDetailsView').then(m => ({ default: m.ReportDetailsView })));
-const AnalyticsView = lazy(() => import('./views/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
+const ProductAnalyticsView = lazy(() => import('./views/ProductAnalyticsView').then(m => ({ default: m.ProductAnalyticsView })));
 
 type ActiveTab = 'products' | 'report'; 
 type ActiveModal = ActiveTab | null;
-
 
 export default function App() {
   const navigate = useNavigate();
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
 
-  
   const [contentApiToken, setContentApiToken] = useState<string>('');
   const [statsApiToken, setStatsApiToken] = useState<string>('');
   const [wholesalePrices, setWholesalePrices] = useState<WholesalePricesData>({});
@@ -40,10 +36,12 @@ export default function App() {
   const [reportData, setReportData] = useState<ReportData | null>(null);
   const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
   
-  
   const [isDbLoaded, setIsDbLoaded] = useState(false);
 
-  
+  // === АВТОМАТИЧЕСКАЯ ПОДСТАНОВКА ДАТЫ ДЛЯ ОТЧЕТОВ ===
+  const [reportDateFrom, setReportDateFrom] = useState(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+  const [reportDateTo, setReportDateTo] = useState(new Date().toISOString().split('T')[0]);
+
   useEffect(() => {
     const loadAllData = async () => {
         try {
@@ -71,8 +69,32 @@ export default function App() {
             setCurrentCabinetId(loadedCurrentCabinetId || '');
             
             if (loadedProducts) setFetchedData(loadedProducts);
-            if (loadedReport) setReportData(loadedReport);
             if (loadedAnalytics) setAnalyticsData(loadedAnalytics);
+
+            // --- ОБНОВЛЕННЫЙ БЛОК: Загрузка отчета и расчет даты ---
+            if (loadedReport) {
+                setReportData(loadedReport);
+                
+                if (loadedReport.report_data && loadedReport.report_data.length > 0) {
+                    let latestDateStr = '2000-01-01';
+                    
+                    // Ищем самую свежую дату в базе
+                    loadedReport.report_data.forEach((item: any) => {
+                        const dateOnly = (item.rr_dt || item.create_dt || '').split('T')[0];
+                        if (dateOnly > latestDateStr) {
+                            latestDateStr = dateOnly;
+                        }
+                    });
+                    
+                    // Устанавливаем дату начала на 1 день больше последней загруженной
+                    if (latestDateStr !== '2000-01-01') {
+                        const latestDateObj = new Date(latestDateStr);
+                        latestDateObj.setDate(latestDateObj.getDate() + 1);
+                        setReportDateFrom(latestDateObj.toISOString().split('T')[0]);
+                    }
+                }
+            }
+            // --------------------------------------------------------
 
             console.log("All data loaded from local server.");
         } catch (e) {
@@ -85,15 +107,12 @@ export default function App() {
     loadAllData();
   }, []);
 
-  
   useEffect(() => { if (isDbLoaded) db.saveWholesalePrices(wholesalePrices); }, [wholesalePrices, isDbLoaded]);
   useEffect(() => { if (isDbLoaded) db.saveAdditionalExpenses(additionalExpenses); }, [additionalExpenses, isDbLoaded]);
   useEffect(() => { if (isDbLoaded) db.saveCabinets(cabinets); }, [cabinets, isDbLoaded]);
   useEffect(() => { if (isDbLoaded) db.saveCurrentCabinetId(currentCabinetId); }, [currentCabinetId, isDbLoaded]);
   
-  
   useEffect(() => {
-      
       if (isDbLoaded && (fetchedData !== null)) db.saveFetchedData(fetchedData);
   }, [fetchedData, isDbLoaded]);
 
@@ -105,8 +124,6 @@ export default function App() {
       if (isDbLoaded && (analyticsData !== null)) db.saveAnalyticsData(analyticsData);
   }, [analyticsData, isDbLoaded]);
 
-
-  
   useEffect(() => {
       if (!isDbLoaded) return;
       if (currentCabinetId && cabinets.length > 0) {
@@ -132,7 +149,6 @@ export default function App() {
   const handleDeleteCabinet = (id: string) => {
       setCabinets(prev => prev.filter(c => c.id !== id));
       if (currentCabinetId === id) {
-          
           setCabinets(prev => {
               if (prev.length > 0) {
                   setCurrentCabinetId(prev[0].id);
@@ -152,7 +168,6 @@ export default function App() {
       toast.success('Кабинет переключен');
   };
   
-  
   const [isProductLoading, setIsProductLoading] = useState<boolean>(false);
   const [productProgress, setProductProgress] = useState({ current: 0, total: 0 });
   const [productLogs, setProductLogs] = useState<string[]>([]);
@@ -164,17 +179,12 @@ export default function App() {
   const [reportProgress, setReportProgress] = useState({ current: 0, total: 0 });
   const [reportLogs, setReportLogs] = useState<string[]>([]);
   const [reportError, setReportError] = useState<string | null>(null);
-  const [reportDateFrom, setReportDateFrom] = useState(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [reportDateTo, setReportDateTo] = useState(new Date().toISOString().split('T')[0]);
 
-
-  
   const addLog = useCallback((setter: React.Dispatch<React.SetStateAction<string[]>>, message: string) => {
     const timestamp = new Date().toLocaleTimeString('ru-RU');
     setter(prev => [...prev, `[${timestamp}] ${message}`]);
   }, []);
 
-  
   const createFetchHandler = <T, P extends any[]>(
     fetchFunction: (...args: P) => Promise<T>,
     stateSetters: {
@@ -212,7 +222,6 @@ export default function App() {
       setLoading(false);
     }
   };
-  
   
   const handleWholesalePriceChange = useCallback((sizeIdentifier: string, periods: WholesalePricePeriod[]) => {
     setWholesalePrices(prev => {
@@ -257,12 +266,62 @@ export default function App() {
     "Загрузка товаров"
   );
   
-  const handleFetchReport = createFetchHandler(
-    fetchFullReport,
-    { setLoading: setIsReportLoading, setError: setReportError, setLogs: setReportLogs, setProgress: setReportProgress, setData: setReportData },
-    (result) => ({ metadata: { date_from: reportDateFrom, date_to: reportDateTo, total_records: result.length, generated_at: new Date().toISOString() }, report_data: result }),
-    "Загрузка детализации"
-  );
+  // === НОВАЯ ЛОГИКА ЗАГРУЗКИ И СЛИЯНИЯ ОТЧЕТОВ ===
+  const handleFetchReportAction = async (token: string, dateFrom: string, dateTo: string) => {
+    setIsReportLoading(true);
+    setReportError(null);
+    setReportLogs([]);
+    setReportProgress({ current: 0, total: 0 });
+    
+    const log = (msg: string) => addLog(setReportLogs, msg);
+
+    log(`Запуск: Загрузка отчета с ${dateFrom} по ${dateTo}...`);
+    try {
+        // 1. Скачиваем новые данные
+        const newRecords = await fetchFullReport(token, dateFrom, dateTo, setReportProgress, log);
+
+        // 2. Получаем старые данные из базы
+        const oldReportData = await db.loadReportData();
+        const oldRecords = oldReportData?.report_data || [];
+
+        // 3. Объединяем и удаляем дубликаты
+        log('Объединяем новые данные со старыми...');
+        const map = new Map<number, any>();
+        
+        // Кладем старые записи
+        oldRecords.forEach((item: any) => map.set(item.rrd_id, item));
+        // Кладем новые записи (если rrd_id совпадет, старая запись обновится)
+        newRecords.forEach((item: any) => map.set(item.rrd_id, item));
+
+        // Превращаем обратно в массив
+        const mergedRecords = Array.from(map.values()).sort((a: any, b: any) => a.rrd_id - b.rrd_id);
+
+        // 4. Формируем финальный отчет
+        const finalReportData = {
+            metadata: { 
+                date_from: oldReportData?.metadata?.date_from || dateFrom, 
+                date_to: dateTo, 
+                total_records: mergedRecords.length, 
+                generated_at: new Date().toISOString() 
+            },
+            report_data: mergedRecords
+        };
+
+        // 5. Сохраняем в State (и оно само улетит в базу через useEffect)
+        setReportData(finalReportData);
+        
+        log(`Успешно! Теперь в базе ${mergedRecords.length} уникальных записей.`);
+        toast.success(`Отчет успешно дополнен!`);
+    } catch (e) {
+        let msg = e instanceof Error ? e.message : 'Произошла неизвестная ошибка.';
+        setReportError(msg);
+        log(`Ошибка: ${msg}`);
+        toast.error(`Ошибка при загрузке отчета`);
+    } finally {
+        setIsReportLoading(false);
+    }
+  };
+  // ================================================
 
   const handleRefreshProducts = useCallback(() => {
     if (!contentApiToken) {
@@ -280,10 +339,8 @@ export default function App() {
     setActiveModal('report');
   }, [statsApiToken]);
 
-
   const handleCloseModal = () => setActiveModal(null);
 
-  
   return (
     <div className="min-h-screen bg-gray-100 text-gray-800 flex flex-col items-center justify-center p-4">
       <Toaster position="top-right" />
@@ -361,7 +418,18 @@ export default function App() {
                             />
                         } 
                     />
-                    {/* Removed Users Route */}
+                    
+                    {/* НОВАЯ СТРАНИЦА "ТОВАРНАЯ АНАЛИТИКА" */}
+                    <Route 
+                        path="/product-analytics" 
+                        element={
+                            <ProductAnalyticsView
+                                analyticsData={analyticsData}
+                                wholesalePrices={wholesalePrices}
+                            />
+                        } 
+                    />
+
                     <Route path="*" element={<Navigate to="/products" replace />} />
                 </Routes>
             </Suspense>
@@ -371,16 +439,25 @@ export default function App() {
 
       {/* Modals */}
       <ApiModal isOpen={activeModal === 'products'} onClose={handleCloseModal} title="Загрузчик товаров">
-         {/* This modal might be redundant if we just iterate on click. 
-             If we want to keep it as a progress monitor, we can reuse it 
-             or separate the view logic. 
-             For "Update" button simplicity, we might not need a Modal for Input anymore, 
-             just for Progress. 
-         */}
          <ProductDownloader apiToken={contentApiToken} setApiToken={() => {}} isLoading={isProductLoading} progress={productProgress} logs={productLogs} error={productError} fetchedData={fetchedData} handleFetch={() => {}} handleDownload={() => {}} />
       </ApiModal>
       <ApiModal isOpen={activeModal === 'report'} onClose={handleCloseModal} title="Загрузка отчета">
-        <ReportDownloader apiToken={statsApiToken} setApiToken={() => {}} isLoading={isReportLoading} progress={reportProgress} logs={reportLogs} error={reportError} reportData={reportData} handleFetch={() => handleFetchReport(statsApiToken, reportDateFrom, reportDateTo, setReportProgress, (msg) => addLog(setReportLogs, msg))} handleDownload={() => {}} dateFrom={reportDateFrom} setDateFrom={setReportDateFrom} dateTo={reportDateTo} setDateTo={setReportDateTo} />
+        <ReportDownloader 
+            apiToken={statsApiToken} 
+            setApiToken={() => {}} 
+            isLoading={isReportLoading} 
+            progress={reportProgress} 
+            logs={reportLogs} 
+            error={reportError} 
+            reportData={reportData} 
+            // Используем новую функцию загрузки:
+            handleFetch={() => handleFetchReportAction(statsApiToken, reportDateFrom, reportDateTo)} 
+            handleDownload={() => {}} 
+            dateFrom={reportDateFrom} 
+            setDateFrom={setReportDateFrom} 
+            dateTo={reportDateTo} 
+            setDateTo={setReportDateTo} 
+        />
       </ApiModal>
     </div>
   );
