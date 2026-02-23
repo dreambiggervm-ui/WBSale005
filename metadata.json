@@ -1,0 +1,5 @@
+{
+  "name": "Copy of Wildberries Product Downloader",
+  "description": "An application to fetch all product cards from a Wildberries seller using their Content API token. It handles pagination, rate limiting, and allows downloading the result as a JSON file.",
+  "requestFramePermissions": []
+}
